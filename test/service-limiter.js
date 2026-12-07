@@ -16,8 +16,9 @@ const ROBOTS = {
   monitor: { identity: 'Pingdom', category: 'monitoring' },
   search: { identity: 'Googlebot', category: 'search-engine' },
   seo: { identity: 'Semrush', category: 'seo' },
+  webhook: { identity: 'Stripe', category: 'webhook' },
   other: { identity: 'Stripe', category: 'other' },
-  uncategorized: { identity: 'PayPal' },
+  uncategorized: { identity: 'Example' },
   person: {},
 };
 
@@ -82,17 +83,18 @@ describe('serviceLimiter', () => {
       const priority = (name) => defaultClassify(ROBOTS[name]);
       assert.strictEqual(priority('preview'), 'high');
       assert.strictEqual(priority('monitor'), 'high');
+      assert.strictEqual(priority('webhook'), 'high');
       assert.strictEqual(priority('search'), 'normal');
-      assert.strictEqual(priority('other'), 'normal');
-      assert.strictEqual(priority('uncategorized'), 'normal');
       assert.strictEqual(priority('seo'), 'low');
+      assert.strictEqual(priority('other'), 'low');
+      assert.strictEqual(priority('uncategorized'), 'low');
       assert.strictEqual(priority('person'), undefined);
     });
 
     it('serves everything until warmUp() is called', async () => {
       const limiter = create();
       assert.strictEqual(limiter.serving(), 'low');
-      assert.strictEqual((await servedAmong(limiter)).length, 7);
+      assert.strictEqual((await servedAmong(limiter)).length, 8);
     });
 
     it('serves more at each step', async () => {
@@ -102,6 +104,7 @@ describe('serviceLimiter', () => {
       assert.deepStrictEqual(await servedAmong(limiter), [
         'preview',
         'monitor',
+        'webhook',
         'person',
       ]);
       elapse(30);
@@ -110,13 +113,12 @@ describe('serviceLimiter', () => {
         'preview',
         'monitor',
         'search',
-        'other',
-        'uncategorized',
+        'webhook',
         'person',
       ]);
       elapse(150);
       assert.strictEqual(limiter.serving(), 'low');
-      assert.strictEqual((await servedAmong(limiter)).length, 7);
+      assert.strictEqual((await servedAmong(limiter)).length, 8);
     });
 
     it('answers a limited request with a 503', async () => {
@@ -142,7 +144,7 @@ describe('serviceLimiter', () => {
       limiter.warmUp(STEPS);
       elapse(30);
       assert.strictEqual((await call(limiter, ROBOTS.search)).served, false);
-      assert.strictEqual((await call(limiter, ROBOTS.other)).served, true);
+      assert.strictEqual((await call(limiter, ROBOTS.preview)).served, true);
     });
 
     it('a request without identity can be given a priority', async () => {
@@ -294,6 +296,7 @@ describe('serviceLimiter', () => {
       assert.deepStrictEqual(await servedAmong(limiter), [
         'preview',
         'monitor',
+        'webhook',
         'person',
       ]);
     });

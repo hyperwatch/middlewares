@@ -60,7 +60,7 @@ app.use(limiter);
 See Hyperwatch's [Express embedding](https://github.com/hyperwatch/hyperwatch/blob/main/docs/express-embedding.md) for the rest (starting it, mounting its API).
 
 - **Order matters.** Mounted before the input, the limiter finds no `req.hyperwatch`, no identity, and serves every request without saying so.
-- **`category`.** <!-- TODO at release: the Hyperwatch version that sets `category` --> With a Hyperwatch that doesn't set `category`, every identified request is `normal`.
+- **`category`.** The default needs Hyperwatch 5.11.0 or later, declared as an optional peer dependency: npm warns when an older Hyperwatch is installed next to this package. With an older one, the robots in the categories added in 5.11.0 (`user-triggered`, `webhook`, `security`) are `other` or have none, and wait the longest: webhooks included. With a Hyperwatch that doesn't set `category` at all, every identified request is `low`.
 - **Hostname lookups.** The limiter asks Hyperwatch for a fast answer, without waiting for reverse DNS: a robot verified by its hostname passes until that lookup is cached. Robots verified by address list or by signature are identified at once.
 
 ### Without Hyperwatch
@@ -92,41 +92,52 @@ serviceLimiter({
     if (!identity) {
       return;
     }
-    // Someone is waiting: link previews, uptime checks
-    if (['social-preview', 'monitoring'].includes(category)) {
+    // Someone is waiting: link previews, fetches a person asked for,
+    // notifications, uptime checks
+    if (
+      [
+        'social-preview',
+        'user-triggered',
+        'ai-assistant',
+        'webhook',
+        'monitoring',
+      ].includes(category)
+    ) {
       return 'high';
     }
-    // Usually able to wait
-    if (
-      ['seo', 'marketing', 'ai-training', 'archive', 'research'].includes(
-        category
-      )
-    ) {
-      return 'low';
+    // Indexing: can wait a little
+    if (['search-engine', 'ai-search'].includes(category)) {
+      return 'normal';
     }
-    // Everything else that is identified: other robots, and what we know nothing about
-    return 'normal';
+    // Everything else: robots that can wait, and the ones whose category
+    // doesn't say what they do
+    return 'low';
   },
 });
 ```
 
+A robot is served early only when its category says why: `other`, `unknown` and no category wait the longest. A robot judged wrongly needs a better category in the [robots database](https://github.com/hyperwatch/database), or an exception in your `classify`.
+
 The categories Hyperwatch sets, and where the default puts them:
 
-| Category         | Examples of identities               | Default priority |
-| ---------------- | ------------------------------------ | ---------------- |
-| `social-preview` | Slack, Discord, Facebook, LinkedIn   | `high`           |
-| `monitoring`     | Pingdom, Uptime Robot, Sentry        | `high`           |
-| `search-engine`  | Googlebot, Bing, Applebot, Baidu     | `normal`         |
-| `ai-search`      | OpenAI SearchBot, Amazon SearchBot   | `normal`         |
-| `ai-assistant`   | ChatGPT, ChatGPT Agent, Google Agent | `normal`         |
-| `other`          | Stripe, GitHub Camo, Shields.io      | `normal`         |
-| `unknown`        | Bytespider, TikTok                   | `normal`         |
-| none             | PayPal, Wise                         | `normal`         |
-| `seo`            | Ahrefs, Majestic, Moz                | `low`            |
-| `marketing`      | Comscore, Dataprovider.com           | `low`            |
-| `ai-training`    | OpenAI GPTBot, ClaudeBot, Amazonbot  | `low`            |
-| `archive`        | Archive.org, Common Crawl            | `low`            |
-| `research`       | CMU, NICT                            | `low`            |
+| Category         | Examples of identities                    | Default priority |
+| ---------------- | ----------------------------------------- | ---------------- |
+| `social-preview` | Slack, Discord, Facebook, LinkedIn        | `high`           |
+| `user-triggered` | GitHub Camo, Shields.io, Gmail's images   | `high`           |
+| `ai-assistant`   | ChatGPT, ChatGPT Agent, Google Agent      | `high`           |
+| `webhook`        | Stripe's webhooks, PayPal's notifications | `high`           |
+| `monitoring`     | Pingdom, Uptime Robot, Sentry             | `high`           |
+| `search-engine`  | Googlebot, Bing, Applebot, Baidu          | `normal`         |
+| `ai-search`      | OpenAI SearchBot, Amazon SearchBot        | `normal`         |
+| `seo`            | Ahrefs, Majestic, Moz                     | `low`            |
+| `marketing`      | Comscore, Dataprovider.com                | `low`            |
+| `ai-training`    | OpenAI GPTBot, ClaudeBot, Amazonbot       | `low`            |
+| `archive`        | Archive.org, Common Crawl                 | `low`            |
+| `research`       | CMU, NICT                                 | `low`            |
+| `security`       | Censys, Shodan, Kaspersky                 | `low`            |
+| `other`          | Stripebot, Amazon Quick                   | `low`            |
+| `unknown`        | Bytespider, TikTok                        | `low`            |
+| none             | identities without a robot file           | `low`            |
 
 An identity can have robots of several kinds (Ahrefs: `seo` for AhrefsBot, `search-engine` for YepBot). Hyperwatch then gives the category of the robot the request claims to be, or none.
 
