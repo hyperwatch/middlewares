@@ -2,6 +2,17 @@
 
 Releases are also on [GitHub](https://github.com/hyperwatch/middlewares/releases).
 
+## 1.0.1 (2026-12-07)
+
+### Features
+
+- Service limiter: a request whose user agent says it is a robot, without a verified identity, now gets `low` from the default policy and waits the longest during warm-up, instead of being served like a person. With Hyperwatch, the default `identify` reads it from the agent module (`agent.type`); a custom `identify` can return `robot`. `robot` is also in the `classify` context and in `limited`. Browsers, HTTP libraries and empty user agents are still never limited. ([#19](https://github.com/hyperwatch/middlewares/pull/19))
+
+### Dependencies & tooling
+
+- RELEASING.md: the placeholder as it was published. ([#17](https://github.com/hyperwatch/middlewares/pull/17))
+- Dependabot bumps of `eslint-plugin-import-x` (4.19.0), `globals` (17.15.0), `eslint` (10.16.0), `lint-staged` (17.6.3), `@types/node` (26.6.11), `eslint-plugin-n` (18.6.0), `prettier` (3.10.2). ([#9](https://github.com/hyperwatch/middlewares/pull/9), [#10](https://github.com/hyperwatch/middlewares/pull/10), [#11](https://github.com/hyperwatch/middlewares/pull/11), [#12](https://github.com/hyperwatch/middlewares/pull/12), [#13](https://github.com/hyperwatch/middlewares/pull/13), [#14](https://github.com/hyperwatch/middlewares/pull/14), [#15](https://github.com/hyperwatch/middlewares/pull/15))
+
 ## 1.0.0 (2026-12-07)
 
 The first release: two HTTP middlewares (Express, Connect or plain `http`) to protect a server from heavy traffic. Node.js 24 or later, TypeScript declarations included.
