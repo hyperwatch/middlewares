@@ -4,13 +4,15 @@ Releases are also on [GitHub](https://github.com/hyperwatch/middlewares/releases
 
 ## 1.0.0 (2026-12-07)
 
-### To sort: Breaking changes, Features, Fixes
+The first release: two HTTP middlewares (Express, Connect or plain `http`) to protect a server from heavy traffic. Node.js 24 or later, TypeScript declarations included.
 
-- Release infrastructure: version pull requests, publish on merge with npm trusted publishing ([#8](https://github.com/hyperwatch/middlewares/pull/8))
-- Service limiter: robots served early only when their category says why ([#7](https://github.com/hyperwatch/middlewares/pull/7))
-- Documentation: a short README, a page per middleware ([#6](https://github.com/hyperwatch/middlewares/pull/6))
-- Service limiter: priorities decided by classify ([#5](https://github.com/hyperwatch/middlewares/pull/5))
-- Duplicate handler: respect Vary, the host in the default key ([#2](https://github.com/hyperwatch/middlewares/pull/2))
-- Align the tooling with Hyperwatch, never share a response setting a cookie ([#1](https://github.com/hyperwatch/middlewares/pull/1))
-- CI: remove the depcheck job
-- Duplicate handler and service limiter
+### Features
+
+- **Duplicate handler** (`duplicateHandler()`): identical requests arriving while the first one is still being processed wait for it and get a copy of its response instead of being processed again. Only `GET` and `HEAD` requests without credentials are shared (`shareCredentials` to change it); never a response that sets a cookie; a response with `Vary` only to requests that match it, as an HTTP cache would. The default key is the method, the `Host` header and the URL; `key` replaces it. ([#1](https://github.com/hyperwatch/middlewares/pull/1), [#2](https://github.com/hyperwatch/middlewares/pull/2))
+- **Service limiter** (`serviceLimiter()`): while a server warms up, turns verified robots away with a `503` and `Retry-After`, the least important the longest; people are never turned away. `limiter.warmUp([{ after, serve }])` sets the steps. The priority of a request comes from `classify`, a function of the identity and category Hyperwatch verified: the default (`defaultClassify`) serves early only the robots whose category says why (social previews, user-triggered fetches, AI assistants, webhooks and monitoring first, then search engines), and is meant to be used as it is, wrapped or copied. ([#5](https://github.com/hyperwatch/middlewares/pull/5), [#7](https://github.com/hyperwatch/middlewares/pull/7))
+- Documentation: a page per middleware, under `docs/`, also in the package. ([#6](https://github.com/hyperwatch/middlewares/pull/6))
+
+### Dependencies & tooling
+
+- `@hyperwatch/hyperwatch` 5.11.0 or later is an optional peer dependency: the service limiter's default policy needs its robot categories. ([#7](https://github.com/hyperwatch/middlewares/pull/7))
+- Published from GitHub Actions with npm trusted publishing, with provenance. ([#8](https://github.com/hyperwatch/middlewares/pull/8))
