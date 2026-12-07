@@ -88,21 +88,27 @@ function defaultClassify({ identity, category = '' }) {
   if (!identity) {
     return undefined;
   }
-  // Someone is waiting: link previews, uptime checks
-  if (['social-preview', 'monitoring'].includes(category)) {
+  // Someone is waiting: link previews, fetches a person asked for, payment
+  // and other notifications, uptime checks
+  if (
+    [
+      'social-preview',
+      'user-triggered',
+      'ai-assistant',
+      'webhook',
+      'monitoring',
+    ].includes(category)
+  ) {
     return 'high';
   }
-  // Usually able to wait
-  if (
-    ['seo', 'marketing', 'ai-training', 'archive', 'research'].includes(
-      category
-    )
-  ) {
-    return 'low';
+  // Indexing: can wait a little
+  if (['search-engine', 'ai-search'].includes(category)) {
+    return 'normal';
   }
-  // Everything else that is identified: other robots, and what we know
-  // nothing about
-  return 'normal';
+  // Everything else waits the longest: robots that can wait (SEO, training,
+  // archives, research, security scans), and the ones whose category doesn't
+  // say what they do (`other`, `unknown`, none)
+  return 'low';
 }
 
 /**
