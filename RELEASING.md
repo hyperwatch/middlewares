@@ -13,14 +13,14 @@ Releases are made by GitHub Actions workflows, from `main` only: anything not me
 
 npm only lets you add a trusted publisher to a package that exists, so the first version is published by hand, as a placeholder; every later one by the Release workflow.
 
-1. Publish the placeholder `0.0.0-stage`, from a temporary folder (not this repository), logged in to npm as a maintainer of the `@hyperwatch` scope:
+1. Publish the placeholder `0.0.1-placeholder`, from a temporary folder (not this repository), logged in to npm as a maintainer of the `@hyperwatch` scope:
 
    ```bash
-   mkdir stage && cd stage
+   mkdir placeholder && cd placeholder
    cat > package.json <<'JSON'
    {
      "name": "@hyperwatch/middlewares",
-     "version": "0.0.0-stage",
+     "version": "0.0.1-placeholder",
      "description": "Placeholder: the first release is published by GitHub Actions",
      "license": "Apache-2.0",
      "repository": {
@@ -29,12 +29,12 @@ npm only lets you add a trusted publisher to a package that exists, so the first
      }
    }
    JSON
-   npm publish --access public --tag stage
+   npm publish --access public --tag placeholder
    ```
 
-   The `stage` tag keeps `latest` unset until 1.0.0.
+   npm still points `latest` at the first version published, whatever `--tag` says, until 1.0.0. Without `--access public`, a scoped package is private: npm answers 404 to anyone else. A new version can take a few minutes to show in `npm view`.
 
-2. On npmjs.com, in the package's settings (Trusted publisher), add GitHub Actions: organization or user `hyperwatch`, repository `middlewares`, workflow `release.yml`. Optionally, set "Publishing access" to require two-factor authentication and disallow tokens.
+2. Once `npm view @hyperwatch/middlewares` shows it, on npmjs.com, in the package's settings (Trusted publisher), add GitHub Actions: organization or user `hyperwatch`, repository `middlewares`, workflow `release.yml`. Optionally, set "Publishing access" to require two-factor authentication and disallow tokens.
 3. Optionally, in the repository's settings (Actions → General), "Allow GitHub Actions to create and approve pull requests", so that the prepare workflow opens its pull request itself.
 
 The prepare workflow pushes with the workflow's token, which starts no workflow: it runs CI on its branch itself (`ci.yml` accepts `workflow_dispatch`), for the checks the pull request needs.
@@ -72,7 +72,7 @@ Merging starts the Release workflow (`gh run watch`). From the last commit the v
 4. tags the commit `vX.Y.Z`;
 5. creates the GitHub release `X.Y.Z`, with the version's section of `CHANGELOG.md` and a link to npm.
 
-Each step is skipped when already done: if one fails, fix the cause and rerun the workflow on `main` (`gh workflow run release.yml`; from another branch it does nothing), it finishes what's missing. Once the version is on npm, a rerun only checks the notes again before the tag and the GitHub release. Check the result with `npm view @hyperwatch/middlewares dist-tags`: `latest` should be the new version. After the first release, remove the `stage` tag: `npm dist-tag rm @hyperwatch/middlewares stage`.
+Each step is skipped when already done: if one fails, fix the cause and rerun the workflow on `main` (`gh workflow run release.yml`; from another branch it does nothing), it finishes what's missing. Once the version is on npm, a rerun only checks the notes again before the tag and the GitHub release. Check the result with `npm view @hyperwatch/middlewares dist-tags`: `latest` should be the new version. After the first release, remove the placeholder's tag (`npm dist-tag rm @hyperwatch/middlewares placeholder`) and deprecate it (`npm deprecate @hyperwatch/middlewares@"<1.0.0" "Placeholder, use 1.0.0 or later"`).
 
 ## After the release
 
