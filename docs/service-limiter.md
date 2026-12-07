@@ -60,7 +60,7 @@ app.use(limiter);
 See Hyperwatch's [Express embedding](https://github.com/hyperwatch/hyperwatch/blob/main/docs/express-embedding.md) for the rest (starting it, mounting its API).
 
 - **Order matters.** Mounted before the input, the limiter finds no `req.hyperwatch`, no identity, and serves every request without saying so.
-- **`category`.** <!-- TODO at release: the Hyperwatch version with the `user-triggered`, `webhook` and `security` categories --> With an older Hyperwatch, the robots in those categories are `other` or have none, and wait the longest: webhooks included. With a Hyperwatch that doesn't set `category` at all, every identified request is `low`.
+- **`category`.** The default needs Hyperwatch 5.11.0 or later, declared as an optional peer dependency: npm warns when an older Hyperwatch is installed next to this package. With an older one, the robots in the categories added in 5.11.0 (`user-triggered`, `webhook`, `security`) are `other` or have none, and wait the longest: webhooks included. With a Hyperwatch that doesn't set `category` at all, every identified request is `low`.
 - **Hostname lookups.** The limiter asks Hyperwatch for a fast answer, without waiting for reverse DNS: a robot verified by its hostname passes until that lookup is cached. Robots verified by address list or by signature are identified at once.
 
 ### Without Hyperwatch
