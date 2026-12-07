@@ -20,6 +20,7 @@ const ROBOTS = {
   other: { identity: 'Stripe', category: 'other' },
   uncategorized: { identity: 'Example' },
   person: {},
+  claimed: { robot: true },
 };
 
 // Runs the middleware on a request from `robot`, without a server
@@ -89,12 +90,13 @@ describe('serviceLimiter', () => {
       assert.strictEqual(priority('other'), 'low');
       assert.strictEqual(priority('uncategorized'), 'low');
       assert.strictEqual(priority('person'), undefined);
+      assert.strictEqual(priority('claimed'), 'low');
     });
 
     it('serves everything until warmUp() is called', async () => {
       const limiter = create();
       assert.strictEqual(limiter.serving(), 'low');
-      assert.strictEqual((await servedAmong(limiter)).length, 8);
+      assert.strictEqual((await servedAmong(limiter)).length, 9);
     });
 
     it('serves more at each step', async () => {
@@ -118,7 +120,17 @@ describe('serviceLimiter', () => {
       ]);
       elapse(150);
       assert.strictEqual(limiter.serving(), 'low');
-      assert.strictEqual((await servedAmong(limiter)).length, 8);
+      assert.strictEqual((await servedAmong(limiter)).length, 9);
+    });
+
+    it('a robot without identity waits the longest', async () => {
+      const limiter = create();
+      limiter.warmUp(STEPS);
+      const res = await call(limiter, ROBOTS.claimed);
+      assert.strictEqual(res.status, 503);
+      assert.strictEqual(res.retryAfter, '180');
+      elapse(180);
+      assert.strictEqual((await call(limiter, ROBOTS.claimed)).served, true);
     });
 
     it('answers a limited request with a 503', async () => {
@@ -524,11 +536,23 @@ describe('serviceLimiter', () => {
         {
           identity: 'Semrush',
           category: 'seo',
+          robot: undefined,
           priority: 'low',
           serving: 'high',
           retryAfter: 180,
         },
       ]);
+    });
+
+    it('onLimited is told when a robot is unidentified', async () => {
+      const told = [];
+      const limiter = create({
+        onLimited: (req, limited) => told.push(limited),
+      });
+      limiter.warmUp(STEPS);
+      await call(limiter, ROBOTS.claimed);
+      assert.strictEqual(told[0].robot, true);
+      assert.strictEqual(told[0].priority, 'low');
     });
 
     it('respond replaces the response', async () => {
@@ -582,7 +606,10 @@ describe('serviceLimiter', () => {
     const hyperwatch = (values, calls = []) => ({
       getAugmentedLog: async (options) => {
         calls.push(options);
-        return { get: (key) => values[key] };
+        return {
+          get: (key) => values[key],
+          getIn: ([key, subkey]) => values[key]?.[subkey],
+        };
       },
     });
 
@@ -598,6 +625,24 @@ describe('serviceLimiter', () => {
         true
       );
       assert.strictEqual(await callWith({ hyperwatch: hyperwatch({}) }), true);
+    });
+
+    it('reads the agent type: a robot claim without identity is limited', async () => {
+      const agent = (type) => hyperwatch({ agent: { type } });
+      assert.strictEqual(await callWith({ hyperwatch: agent('robot') }), false);
+      assert.strictEqual(
+        await callWith({ hyperwatch: agent(undefined) }),
+        true
+      );
+      assert.strictEqual(
+        await callWith({
+          hyperwatch: hyperwatch({
+            ...ROBOTS.preview,
+            agent: { type: 'robot' },
+          }),
+        }),
+        true
+      );
     });
 
     it('else reads req.identity', async () => {

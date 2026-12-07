@@ -12,6 +12,8 @@ const debug = require('debug')('hyperwatch:service-limiter');
  * @typedef {object} Robot Who a request is from, as far as it is verified
  * @property {string} [identity]
  * @property {string} [category] The kind of robot (`search-engine`, `seo`…)
+ * @property {boolean} [robot] The user agent claims to be a robot, verified or
+ *   not
  */
 
 /**
@@ -22,6 +24,7 @@ const debug = require('debug')('hyperwatch:service-limiter');
  * @typedef {object} Limited What a limited request is told
  * @property {string} [identity]
  * @property {string} [category]
+ * @property {boolean} [robot]
  * @property {string} priority The request's priority
  * @property {string} serving The lowest priority served now
  * @property {number} [retryAfter] Seconds until the warm-up step serving this
@@ -83,10 +86,11 @@ const DEFAULT_MESSAGE = 'Service Limited. Try again later.';
  * @param {Robot} robot
  * @returns {string | undefined}
  */
-function defaultClassify({ identity, category = '' }) {
-  // People, and clients that aren't verified: never limited
+function defaultClassify({ identity, category = '', robot }) {
+  // Claims to be a robot without proof: waits the longest. Anything else
+  // without an identity (people, browsers, libraries): never limited
   if (!identity) {
-    return undefined;
+    return robot ? 'low' : undefined;
   }
   // Someone is waiting: link previews, fetches a person asked for, payment
   // and other notifications, uptime checks
@@ -122,6 +126,7 @@ async function defaultIdentify(req) {
     return {
       identity: /** @type {string | undefined} */ (log.get('identity')),
       category: /** @type {string | undefined} */ (log.get('category')),
+      robot: log.getIn(['agent', 'type']) === 'robot',
     };
   }
   return { identity: req.identity };
@@ -264,28 +269,28 @@ function serviceLimiter({
    */
   const prioritize = async (req) => {
     /** @type {Robot | null | undefined} */
-    let robot;
+    let who;
     try {
-      robot = await identify(req);
-      if (robot !== null && robot !== undefined && typeof robot !== 'object') {
-        throw new TypeError(`identify returned ${typeof robot}, not an object`);
+      who = await identify(req);
+      if (who !== null && who !== undefined && typeof who !== 'object') {
+        throw new TypeError(`identify returned ${typeof who}, not an object`);
       }
     } catch (error) {
       return { kind: 'identify', error: toError(error) };
     }
-    const { identity, category } = robot ?? {};
+    const { identity, category, robot } = who ?? {};
     // Everything may be served by now
     if (servingAt(performance.now()) === last) {
-      return { identity, category };
+      return { identity, category, robot };
     }
     let priority;
     try {
-      priority = await classifyRequest({ identity, category, req });
+      priority = await classifyRequest({ identity, category, robot, req });
     } catch (error) {
       return { kind: 'classify', error: toError(error) };
     }
     if (priority === undefined || priority === null) {
-      return { identity, category };
+      return { identity, category, robot };
     }
     const index = priorities.indexOf(priority);
     if (index === -1) {
@@ -296,7 +301,7 @@ function serviceLimiter({
         ),
       };
     }
-    return { identity, category, priority, index };
+    return { identity, category, robot, priority, index };
   };
 
   /**
@@ -386,6 +391,7 @@ function serviceLimiter({
     const limited = {
       identity: result.identity,
       category: result.category,
+      robot: result.robot,
       priority: priorities[result.index],
       serving: priorities[serving],
       retryAfter: retryAfterFor(result.index, now),

@@ -29,7 +29,7 @@ A limited request gets a `503` with `Retry-After`, the seconds left until the st
 
 ## Setup with Hyperwatch
 
-The limiter needs to know who a request is from. By default it asks [Hyperwatch](https://github.com/hyperwatch/hyperwatch), through its Express input, for the `identity` (set only once the origin of the request is verified) and the `category` (the kind of robot it is in the [robots database](https://github.com/hyperwatch/database)).
+The limiter needs to know who a request is from. By default it asks [Hyperwatch](https://github.com/hyperwatch/hyperwatch), through its Express input, for the `identity` (set only once the origin of the request is verified) and the `category` (the kind of robot it is in the [robots database](https://github.com/hyperwatch/database)) and `robot` (true when the parsed user agent is of type `robot`, verified or not).
 
 ```js
 const hyperwatch = require('@hyperwatch/hyperwatch');
@@ -65,7 +65,7 @@ See Hyperwatch's [Express embedding](https://github.com/hyperwatch/hyperwatch/bl
 
 ### Without Hyperwatch
 
-Without `req.hyperwatch`, the limiter reads `req.identity`, which a middleware of yours can set. Or give `identify`:
+Without `req.hyperwatch`, the limiter reads `req.identity`, which a middleware of yours can set. No `robot` then: every request without an identity is served. Or give `identify`:
 
 ```js
 serviceLimiter({
@@ -87,10 +87,11 @@ serviceLimiter({
   // Most important first
   priorities: ['high', 'normal', 'low'],
 
-  classify({ identity, category, req }) {
-    // People, and clients that aren't verified: never limited
+  classify({ identity, category, robot, req }) {
+    // Claims to be a robot, proves nothing: waits the longest. People and
+    // other clients without an identity are never limited
     if (!identity) {
-      return;
+      return robot ? 'low' : undefined;
     }
     // Someone is waiting: link previews, fetches a person asked for,
     // notifications, uptime checks
@@ -139,6 +140,8 @@ The categories Hyperwatch sets, and where the default puts them:
 | `unknown`        | Bytespider, TikTok                        | `low`            |
 | none             | identities without a robot file           | `low`            |
 
+A request with no identity is never limited, unless its user agent claims to be a robot (`robot` is true): it is `low`. Browsers, empty user agents and HTTP libraries don't claim it.
+
 An identity can have robots of several kinds (Ahrefs: `seo` for AhrefsBot, `search-engine` for YepBot). Hyperwatch then gives the category of the robot the request claims to be, or none.
 
 ## Your own policy
@@ -186,9 +189,9 @@ serviceLimiter({
 | Option       | Default                              | Description                                                                                             |
 | ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `priorities` | `['high', 'normal', 'low']`          | Ordered names, most important first                                                                     |
-| `classify`   | `defaultClassify`                    | `({ identity, category, req }) => priority`, may be async                                               |
+| `classify`   | `defaultClassify`                    | `({ identity, category, robot, req }) => priority`, may be async                                        |
 | `skip`       | none                                 | `(req) => boolean`, synchronous, runs first: true passes the request without identifying it             |
-| `identify`   | from Hyperwatch, else `req.identity` | `(req) => ({ identity, category })`, may be async                                                       |
+| `identify`   | from Hyperwatch, else `req.identity` | `(req) => ({ identity, category, robot })`, may be async                                                |
 | `timeout`    | `1`                                  | Seconds `identify` and `classify` get together                                                          |
 | `respond`    | a `503`, `Retry-After`, `message`    | `(req, res, limited) => void`: the response to a limited request                                        |
 | `message`    | `Service Limited. Try again later.`  | Body of the default response                                                                            |
@@ -203,6 +206,7 @@ Invalid options throw when the limiter is created: `priorities` that aren't uniq
 | ------------ | -------------------------------------------------------------------------------- |
 | `identity`   | As identified                                                                    |
 | `category`   | As identified                                                                    |
+| `robot`      | As identified: the user agent claims to be a robot                               |
 | `priority`   | The request's priority                                                           |
 | `serving`    | The lowest priority served now                                                   |
 | `retryAfter` | Seconds until the step serving this priority; `undefined` when no step ever does |
@@ -264,7 +268,7 @@ Errors thrown by `skip`, `respond`, `onLimited` and `onError` are yours: they go
 
 ## What it is not
 
-- **Not overload protection.** Clients without an identity always pass, and a priority is released at a set time whatever the load.
+- **Not overload protection.** Clients without an identity pass, unless their user agent claims to be a robot, and a priority is released at a set time whatever the load.
 - **Per process.** Each process counts from its own `warmUp()`. During a rolling deploy processes differ, and a retry can reach a younger one and be refused again: `Retry-After` is an estimate.
 - **Not access control.** An identity is as strong as Hyperwatch's check for it, and the category is the kind of robot the request claims to be within a verified operator.
 - **Not immediate for every robot.** See _Hostname lookups_ above.

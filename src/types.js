@@ -7,7 +7,7 @@
  * @typedef {import('http').IncomingMessage & {
  *   identity?: string;
  *   hyperwatch?: {
- *     getAugmentedLog?: (options?: { fast?: boolean }) => Promise<{ get(key: string): unknown }>;
+ *     getAugmentedLog?: (options?: { fast?: boolean }) => Promise<{ get(key: string): unknown; getIn(path: string[]): unknown }>;
  *   };
  * }} Request
  */
